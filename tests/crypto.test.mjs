@@ -350,3 +350,26 @@ test("leaving the page terminates an in-flight production-KDF Worker without a d
     await page.close();
   }
 });
+
+test("ordered keyfiles restore a frozen PCV3 volume in the order chosen on the page", { timeout: 180000 }, async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(url);
+    await page.locator("#fin").setInputFiles(fileURLToPath(new URL("fixtures/pcv3-normal-ordered.pcv", import.meta.url)));
+    await page.locator("#password").fill("TEST ONLY D1 password");
+    await page.locator("#advanced summary").click();
+    const keys = ["beta", "alpha"].map(name => ({
+      name, mimeType: "application/octet-stream", buffer: Buffer.from(`TEST ONLY ${name} keyfile\n`)
+    }));
+    await page.locator("#keyfilesDec").setInputFiles(keys);
+    await page.getByLabel("Use ordered keyfiles").check({ timeout: 4000 });
+    await page.getByLabel("Keyfile order", { exact: true }).selectOption({ label: "alpha" });
+    await page.getByRole("button", { name: "Move up" }).click();
+    await page.waitForFunction(() => !document.querySelector("#start").disabled);
+    const result = await downloadAfterStart(page);
+    assert.deepEqual(result.data, Buffer.from("Independent PCV3 D1 complete container. TEST ONLY.\n"));
+    assert.equal(await page.getByLabel("Use ordered keyfiles").isChecked(), false);
+  } finally {
+    await page.close();
+  }
+});
