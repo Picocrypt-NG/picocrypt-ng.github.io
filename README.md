@@ -62,8 +62,12 @@ The UI consumes the engine's API 3 capabilities: 128 MiB plaintext input, 256 Mi
 PCV3 ciphertext, 1 GiB legacy ciphertext, and 64 MiB aggregate keyfile input
 (up to 64 files). Sparse-file boundary tests check admission without promising
 that a full-size round-trip will fit every browser or device. D1 reads require
-explicit selection; D1 comment creation, ordered keyfiles, and forensic raw
-recovery are not exposed by this UI. Normal PCV3 comments are public plaintext.
+explicit selection. D1 comment creation and forensic raw recovery are unavailable
+on the page. Normal PCV3 comments are public plaintext.
+
+For a PCV3 volume that uses ordered keyfiles, select **Use ordered keyfiles**
+in **Advanced**. With multiple keyfiles, arrange them in their original
+encryption order before starting decryption.
 
 Crypto operations run in a dedicated Worker to keep the UI responsive. Each
 operation releases its Worker and WASM heap; owned JavaScript byte arrays are

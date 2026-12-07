@@ -395,3 +395,50 @@ for (const d1 of [false, true]) {
     }
   });
 }
+
+test("keyfile order supports one key and resets when the active selection changes", async () => {
+  const page = await browser.newPage();
+  const key = name => ({ name, mimeType: "application/octet-stream", buffer: Buffer.from(name) });
+  try {
+    await page.goto(url);
+    await page.locator("#fin").setInputFiles(key("volume.pcv"));
+    await page.waitForFunction(() => /^Ready/.test(document.querySelector("#status").textContent));
+    const advanced = page.locator("#advanced summary");
+    await advanced.click();
+    const ordered = page.getByLabel("Use ordered keyfiles");
+    const keys = page.locator("#keyfilesDec");
+    const order = page.getByLabel("Keyfile order", { exact: true });
+    assert.equal(await ordered.isVisible(), false);
+
+    const picker = page.waitForEvent("filechooser");
+    await keys.click();
+    await (await picker).setFiles([key("one.key")]);
+    await ordered.check();
+    assert.equal(await order.isVisible(), false, "Ordering mode is valid with a single key, but it cannot be moved");
+
+    await keys.setInputFiles([key("zebra.key"), key("middle.key"), key("alpha.key")]);
+    assert.equal(await ordered.isChecked(), false);
+    await ordered.check();
+    const filenames = () => order.locator("option").allTextContents();
+    assert.deepEqual(await filenames(), ["zebra.key", "middle.key", "alpha.key"]);
+    const moveUp = page.getByRole("button", { name: "Move up" });
+    const moveDown = page.getByRole("button", { name: "Move down" });
+    assert.equal(await moveUp.isDisabled(), true);
+    await order.selectOption({ label: "middle.key" });
+    await moveDown.click();
+    assert.deepEqual(await filenames(), ["zebra.key", "alpha.key", "middle.key"]);
+    assert.equal(await moveDown.isDisabled(), true);
+
+    await advanced.click();
+    assert.equal(await order.isVisible(), false);
+    await advanced.click();
+    assert.deepEqual(await filenames(), ["zebra.key", "alpha.key", "middle.key"]);
+    await page.locator("#operation").selectOption("encrypt");
+    assert.equal(await ordered.isVisible(), false);
+    assert.equal(await ordered.isChecked(), false);
+    assert.deepEqual(await filenames(), []);
+    assert.equal(await keys.inputValue(), "");
+  } finally {
+    await page.close();
+  }
+});

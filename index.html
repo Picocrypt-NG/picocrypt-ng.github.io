@@ -69,6 +69,19 @@
 			font-size:16px;
 			font-family:inherit;
 		}
+		#orderLabel, #orderControls label{
+			display:block;
+			margin:8px 0 4px;
+		}
+		#keyfileOrder{
+			display:block;
+			width:100%;
+			height:auto;
+			margin-bottom:4px;
+		}
+		#keyfileOrder:focus-visible{
+			outline:2px solid currentColor;
+		}
 		input[type="password"]::placeholder{
 			color:#f5deb347;
 		}
@@ -791,11 +804,18 @@
 			</div>
 			<div id="decKeyfiles" style="display:none;margin-top:8px;">
 				<label style="display:block;font-size:14px;margin-bottom:8px;cursor:pointer;"><input type="checkbox" id="pcv3D1"> Deniable PCV3 (D1)</label>
-				<label style="display:block;font-size:14px;margin-bottom:6px;cursor:pointer;">Keyfiles (if this volume uses them)</label>
+				<label for="keyfilesDec" style="display:block;font-size:14px;margin-bottom:6px;cursor:pointer;">Keyfiles (if this volume uses them)</label>
 				<input type="file" id="keyfilesDec" multiple style="width:300px;font-size:13px;color:#f5deb3;">
 				<label style="display:block;font-size:14px;margin:8px 0 6px;cursor:pointer;">
 					<input type="checkbox" id="forceDecrypt"> Force decrypt (output may be corrupted / untrusted)
 				</label>
+			</div>
+			<label id="orderLabel" hidden><input type="checkbox" id="keyfileOrdered"> Use ordered keyfiles</label>
+			<div id="orderControls" hidden>
+				<label for="keyfileOrder">Keyfile order</label>
+				<select id="keyfileOrder" size="4"></select>
+				<button type="button" id="moveKeyUp">Move up</button>
+				<button type="button" id="moveKeyDown">Move down</button>
 			</div>
 		</details>
 		<input type="submit" id="start" class="disabled" disabled value="Start">
@@ -831,6 +851,12 @@
 			const decKeyfiles = document.getElementById("decKeyfiles");
 			const keyfilesDecInput = document.getElementById("keyfilesDec");
 			const keyfilesEncInput = document.getElementById("keyfilesEnc");
+			const orderLabel = document.getElementById("orderLabel");
+			const orderedInput = document.getElementById("keyfileOrdered");
+			const orderControls = document.getElementById("orderControls");
+			const keyfileOrder = document.getElementById("keyfileOrder");
+			const moveKeyUp = document.getElementById("moveKeyUp");
+			const moveKeyDown = document.getElementById("moveKeyDown");
 			const pcv3D1Input = document.getElementById("pcv3D1");
 			const outputNameInput = document.getElementById("outputName");
 			const outputNameLabel = document.getElementById("outputNameLabel");
@@ -872,6 +898,8 @@
 				confirmInput.value = "";
 				keyfilesDecInput.value = "";
 				keyfilesEncInput.value = "";
+				orderedInput.checked = false;
+				keyfileOrder.replaceChildren();
 			}
 
 			function updateControls() {
@@ -882,6 +910,14 @@
 				confirmInput.disabled = busy || !selectedFile || isDecrypt;
 				confirmInput.hidden = isDecrypt;
 				for (const input of advancedControls) input.disabled = busy;
+				const keys = (isDecrypt ? keyfilesDecInput : keyfilesEncInput).files;
+				const maxKeyfiles = bridgeCapabilities.maxKeyfiles;
+				orderLabel.hidden = !selectedFile || !pcv3Ready || !Number.isSafeInteger(maxKeyfiles) || !keys.length || keys.length > maxKeyfiles;
+				orderedInput.disabled = busy || orderLabel.hidden;
+				orderControls.hidden = orderLabel.hidden || !orderedInput.checked || keys.length < 2;
+				keyfileOrder.disabled = busy || orderControls.hidden;
+				moveKeyUp.disabled = keyfileOrder.disabled || keyfileOrder.selectedIndex <= 0;
+				moveKeyDown.disabled = keyfileOrder.disabled || keyfileOrder.selectedIndex < 0 || keyfileOrder.selectedIndex + 1 >= keys.length;
 				encOptions.style.display = isDecrypt ? "none" : "block";
 				decKeyfiles.style.display = isDecrypt ? "block" : "none";
 				outputNameLabel.hidden = isDecrypt || !deniabilityInput.checked;
@@ -1037,7 +1073,33 @@
 				updateControls();
 				if (selectedFile) passwordInput.focus();
 			};
-			passwordInput.oninput = confirmInput.oninput = outputNameInput.oninput = keyfilesDecInput.onchange = keyfilesEncInput.onchange = pcv3D1Input.onchange = updateControls;
+			passwordInput.oninput = confirmInput.oninput = outputNameInput.oninput = pcv3D1Input.onchange = keyfileOrder.onchange = updateControls;
+			keyfilesDecInput.onchange = keyfilesEncInput.onchange = () => {
+				orderedInput.checked = false;
+				keyfileOrder.replaceChildren();
+				updateControls();
+			};
+			orderedInput.onchange = () => {
+				const keys = (operationInput.value === "decrypt" ? keyfilesDecInput : keyfilesEncInput).files;
+				keyfileOrder.replaceChildren();
+				if (orderedInput.checked && !orderedInput.disabled) {
+					for (let i = 0; i < keys.length; i++) keyfileOrder.add(new Option(keys[i].name, String(i)));
+					keyfileOrder.selectedIndex = 0;
+				}
+				updateControls();
+			};
+			function moveSelectedKey(direction) {
+				const selected = keyfileOrder.selectedOptions[0];
+				const neighbor = direction < 0 ? selected?.previousElementSibling : selected?.nextElementSibling;
+				if (!neighbor) return;
+				if (direction < 0) neighbor.before(selected);
+				else neighbor.after(selected);
+				selected.selected = true;
+				keyfileOrder.focus();
+				updateControls();
+			}
+			moveKeyUp.onclick = () => moveSelectedKey(-1);
+			moveKeyDown.onclick = () => moveSelectedKey(1);
 			operationInput.onchange = () => { clearCredentials(); decComments.textContent = ""; updateControls(); };
 			deniabilityInput.onchange = () => { if (deniabilityInput.checked) commentsInput.value = ""; updateControls(); };
 			startButton.onclick = () => {
@@ -1053,9 +1115,12 @@
 					return;
 				}
 				// Snapshot controls before asynchronous reads. JS strings cannot be securely wiped.
+				const keyfileOrdered = !orderedInput.disabled && orderedInput.checked;
 				const request = {
-					isDecrypt, file: selectedFile, keyfiles: Array.from(selectedKeyfiles),
-					options: { password: passwordInput.value, paranoid: paranoidInput.checked,
+					isDecrypt, file: selectedFile, keyfiles: keyfileOrdered
+						? Array.from(keyfileOrder.options, option => selectedKeyfiles[Number(option.value)])
+						: Array.from(selectedKeyfiles),
+					options: { password: passwordInput.value, keyfileOrdered, paranoid: paranoidInput.checked,
 						comments: commentsInput.value, reedSolomon: reedSolomonInput.checked,
 						deniability: !isDecrypt && deniabilityInput.checked, pcv3D1: isDecrypt && pcv3D1Input.checked, forceDecrypt: forceDecryptInput.checked }
 				};

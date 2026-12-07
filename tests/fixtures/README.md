@@ -12,3 +12,8 @@ volumes with the implementation being tested.
 (`3261587f8b10471a6ed3c5ad132ada0f7c06e4cf`). It uses the same public plaintext
 and password, with the comment `Public legacy v2 comment.` and all other
 options at their defaults.
+
+`pcv3-normal-ordered.pcv` is the frozen `normal.pcv` from the Picocrypt NG
+3.0 tag, under `src/internal/pcv3operation/internal/pcv3/testdata/d1/independent/`.
+Its public credentials, ordered keyfiles, and 51-byte plaintext oracle come from
+the same fixture set.
