@@ -2,6 +2,19 @@ The limited web version of Picocrypt-NG.
 
 https://picocrypt-ng.github.io/
 
+## Languages
+
+The page chooses a supported language from the browser preferences. Use the
+language menu to switch without reloading. Search accepts language tags and
+native names, plus localized names when the browser supports Intl.DisplayNames.
+The selection lives only in the current page. File names, keyfile order, passwords
+and user comments stay unchanged when switching languages.
+
+Edit `translations.json` alongside `index.template.html`. Use the same keys as
+`en`, preserve `{size}` in both size limits, and keep authentication failures,
+unverified recovery, and plaintext comment warnings distinct. The build embeds
+the catalogs in the HTML. Language switching needs no network requests.
+
 ## Building
 
 `index.html` is generated, not hand-edited. The static UI/glue lives in
@@ -11,7 +24,7 @@ the template to produce a single self-contained `index.html`:
 
 ```sh
 ./build.sh          # latest Picocrypt-NG release
-./build.sh 3.0      # the public 3.0 release tag
+./build.sh 3.1      # the public 3.1 release tag
 ./build.sh --local --output /tmp/picocrypt-web-preview.html
 ```
 

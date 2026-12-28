@@ -442,3 +442,89 @@ test("keyfile order supports one key and resets when the active selection change
     await page.close();
   }
 });
+
+test("the self-contained language picker switches scripts without losing file selection or credentials", async () => {
+  const page = await browser.newPage({ locale: "zh-TW", viewport: { width: 320, height: 640 } });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById("status").dataset.i18n === "ready");
+    assert.equal(await page.locator("html").getAttribute("lang"), "zh-Hant");
+    const file = { name: "<file>.txt", mimeType: "text/plain", buffer: Buffer.from("test") };
+    await page.locator("#fin").setInputFiles(file);
+    await page.locator("#password").fill("test");
+    await page.locator("#cpassword").fill("test");
+    const picker = page.locator("#languages summary");
+    const search = page.locator("#languageSearch");
+    await picker.click();
+    await search.fill("not-a-language");
+    await search.press("Enter");
+    assert.equal(await page.locator("#noLanguages").isVisible(), true);
+    await search.fill("pt_pt");
+    await search.press("Enter");
+    assert.equal(await page.locator("html").getAttribute("lang"), "pt-PT");
+    await picker.click();
+    await search.fill("العربية");
+    await search.press("Enter");
+    assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
+    assert.equal(await page.locator("#fileLabel").textContent(), file.name);
+    assert.equal(await page.locator("#fileLabel *").count(), 0);
+    assert.equal(await page.locator("#start").isEnabled(), true);
+    assert.equal(await page.locator("#password").inputValue(), "test");
+    assert.equal(await page.locator("#cpassword").inputValue(), "test");
+    assert.notEqual(await page.locator("#status").textContent(), "Ready.");
+    assert.equal(await page.locator("#notice").textContent().then(value => value.includes("{size}")), false);
+    await picker.click();
+    await search.fill("francais");
+    await search.press("Enter");
+    assert.equal(await page.locator("html").getAttribute("lang"), "fr");
+    assert.equal(await page.locator("html").getAttribute("dir"), "ltr");
+  } finally {
+    await page.close();
+  }
+});
+
+test("each bundled language covers the operation warnings, controls and engine messages", async () => {
+  const page = await browser.newPage({ locale: "en-US", viewport: { width: 320, height: 640 } });
+  try {
+    await page.goto(url);
+    const catalogs = JSON.parse(await page.locator("#translations").textContent());
+    const expected = Object.keys(catalogs.en).sort();
+    await page.locator("#advanced summary").click();
+    for (const [code, messages] of Object.entries(catalogs)) {
+      assert.deepEqual(Object.keys(messages).sort(), expected, code);
+      for (const [key, value] of Object.entries(messages)) {
+        assert.ok(value.trim(), code + " " + key);
+        assert.equal(value.split("{size}").length, catalogs.en[key].split("{size}").length, code + " " + key);
+      }
+      await page.locator("#languages summary").click();
+      await page.locator('#languageList button[lang="' + code + '"]').click();
+      assert.equal(await page.locator("html").getAttribute("lang"), code);
+      assert.equal(await page.locator("#plaintext").textContent(), messages.plaintext);
+      assert.equal(await page.locator("#password").getAttribute("placeholder"), messages.password);
+      assert.equal(await page.locator("#start").inputValue(), messages.start);
+      assert.equal(await page.locator("#forceDecrypt + span").textContent(), messages.force);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, code);
+    }
+  } finally {
+    await page.close();
+  }
+});
+
+test("keyfile chooser localizes its caption and never keeps stale keyfile names", async () => {
+  const page = await browser.newPage({ locale: "ru-RU" });
+  try {
+    await page.goto(url);
+    await page.locator("#fin").setInputFiles({ name: "input", mimeType: "text/plain", buffer: Buffer.of(1) });
+    await page.locator("#advanced summary").click();
+    assert.equal(await page.locator("#keyfilesEnc + span").textContent(), "Выбрать ключ-файлы");
+    const chooser = page.waitForEvent("filechooser");
+    await page.locator("#keyfilesEnc").click();
+    await (await chooser).setFiles({ name: "first.key", mimeType: "text/plain", buffer: Buffer.of(2) });
+    assert.equal(await page.locator("#keyfilesEncSelection").textContent(), "first.key");
+    await page.locator("#operation").selectOption("decrypt");
+    assert.equal(await page.locator("#keyfilesEncSelection").textContent(), "");
+    assert.equal(await page.locator("#keyfilesDecSelection").textContent(), "");
+  } finally {
+    await page.close();
+  }
+});

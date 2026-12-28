@@ -14,6 +14,7 @@ test("a development build writes only the requested preview and preserves it if 
     const website = join(directory, "web"), core = join(directory, "core");
     await mkdir(website);
     await mkdir(join(core, "src", "cmd", "wasm"), { recursive: true });
+    await cp(new URL("../translations.json", import.meta.url), join(website, "translations.json"));
     await cp(new URL("../build.sh", import.meta.url), join(website, "build.sh"));
     await cp(new URL("../index.template.html", import.meta.url), join(website, "index.template.html"));
     await writeFile(join(website, "index.html"), "previous published bundle");
@@ -47,6 +48,7 @@ test("default latest release refuses a legacy core and preserves the published d
     await mkdir(website);
     await mkdir(bin);
     await mkdir(join(source, "src", "cmd", "wasm"), { recursive: true });
+    await cp(new URL("../translations.json", import.meta.url), join(website, "translations.json"));
     await cp(new URL("../build.sh", import.meta.url), join(website, "build.sh"));
     await cp(new URL("../index.template.html", import.meta.url), join(website, "index.template.html"));
     await writeFile(join(website, "index.html"), "previous published bundle");

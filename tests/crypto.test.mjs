@@ -67,6 +67,13 @@ for (const fixture of [
       assert.equal(await download.failure(), null);
       assert.equal(await readFile(await download.path(), "utf8"), "There is a test file for Picocrypt validation.\n");
       assert.equal(await page.locator("#decComments").textContent(), fixture.commentPanel ?? "");
+      if (fixture.file === "pico_test_v2_comment.txt.pcv") {
+        await page.locator("#languages summary").click();
+        await page.locator('#languageList button[lang="ru"]').click();
+        assert.equal(await page.locator("#decComments").textContent(),
+          "Подлинность комментария подтверждена: Public legacy v2 comment.");
+        assert.equal(await page.locator("#decComments bdi").textContent(), "Public legacy v2 comment.");
+      }
       assert.equal(await page.locator("#password").inputValue(), "");
       assert.equal(await page.locator("#keyfilesDec").inputValue(), "");
       assert.equal(await page.locator("#fin").inputValue(), "");

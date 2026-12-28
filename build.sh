@@ -27,6 +27,7 @@ set -euo pipefail
 REPO="Picocrypt-NG/Picocrypt-NG"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE="$HERE/index.template.html"
+TRANSLATIONS="$HERE/translations.json"
 OUT="$HERE/index.html"
 LOCAL_REPO=""
 VERSION=""
@@ -61,6 +62,7 @@ fi
 command -v go >/dev/null || { echo "error: go not found in PATH" >&2; exit 1; }
 [ -f "$TEMPLATE" ] || { echo "error: $TEMPLATE not found" >&2; exit 1; }
 
+[ -s "$TRANSLATIONS" ] || { echo "error: missing translations.json" >&2; exit 1; }
 WORK="$(mktemp -d)"
 TEMP_OUT=""
 trap 'rm -rf "$WORK"; [ -z "$TEMP_OUT" ] || rm -f "$TEMP_OUT"' EXIT
@@ -130,7 +132,16 @@ RELEASE_URL="https://github.com/$REPO/releases"
 base64 -w0 "$WORK/picocrypt.wasm" > "$WORK/wasm.b64"
 
 echo "Injecting into template..."
-awk -v exec_file="$WASM_EXEC" -v b64_file="$WORK/wasm.b64" -v version="$VERSION" -v build_info="$BUILD_INFO" -v release_url="$RELEASE_URL" '
+awk -v translations="$TRANSLATIONS" -v exec_file="$WASM_EXEC" -v b64_file="$WORK/wasm.b64" -v version="$VERSION" -v build_info="$BUILD_INFO" -v release_url="$RELEASE_URL" '
+  /__PICOCRYPT_TRANSLATIONS__/ {
+    # Never allow translation text to close the inert JSON script element.
+    while ((getline line < translations) > 0) {
+      gsub(/</, "\\\\u003c", line)
+      print line
+    }
+    close(translations)
+    next
+  }
   /__WASM_EXEC_JS__/ { while ((getline line < exec_file) > 0) print line; close(exec_file); next }
   /__WASM_BASE64__/  { getline b64 < b64_file; close(b64_file); print "\t\t\tconst wasmBase64 = \"" b64 "\";"; next }
   { gsub(/__PICOCRYPT_VERSION__/, version); gsub(/__PICOCRYPT_BUILD__/, build_info); gsub(/__PICOCRYPT_RELEASE_URL__/, release_url); print }
@@ -138,7 +149,7 @@ awk -v exec_file="$WASM_EXEC" -v b64_file="$WORK/wasm.b64" -v version="$VERSION"
 
 # Fail loud if injection left a placeholder behind or truncated the WASM: a
 # silently broken index.html is worse than no build.
-for ph in __WASM_EXEC_JS__ __WASM_BASE64__ __PICOCRYPT_VERSION__ __PICOCRYPT_BUILD__ __PICOCRYPT_RELEASE_URL__; do
+for ph in __PICOCRYPT_TRANSLATIONS__ __WASM_EXEC_JS__ __WASM_BASE64__ __PICOCRYPT_VERSION__ __PICOCRYPT_BUILD__ __PICOCRYPT_RELEASE_URL__; do
   if grep -q "$ph" "$TEMP_OUT"; then
     echo "error: placeholder $ph still present in $OUT (injection failed)" >&2
     exit 1
