@@ -112,14 +112,62 @@
 		#footer > *{
 			font-size:14px !important;
 			color:#f5deb3 !important;
-			opacity:0.3;
-			text-decoration:none;
+			opacity:0.8;
+			text-decoration:underline;
 		}
 		#notice{
-			font-size:11px;
-			opacity:0.5;
+			font-size:13px;
+			opacity:0.8;
 			text-align:center;
 			margin-bottom:8px;
+		}
+		.keyPicker{
+			position:relative;
+			display:block;
+			padding:8px;
+			background:#30343c;
+			border-radius:6px;
+			text-align:center;
+			font-size:14px;
+			overflow-wrap:anywhere;
+		}
+		.keyPicker input{
+			position:absolute;
+			inset:0;
+			width:100%;
+			height:100%;
+			opacity:0;
+			cursor:pointer;
+		}
+		.keyPicker:focus-within{ outline:2px solid currentColor; }
+		.keyPicker:has(:disabled){ opacity:0.5; }
+		#languages{
+			width:300px;
+			margin-bottom:12px;
+			font-size:14px;
+		}
+		#languages summary{ cursor:pointer; padding:6px 0; }
+		#languages input, #languages button{
+			box-sizing:border-box;
+			width:100%;
+			background:#30343c;
+			color:inherit;
+			font:inherit;
+			border:0;
+			padding:8px;
+			text-align:start;
+		}
+		#languages input{ border-bottom:1px solid currentColor; }
+		#languageList{ max-height:12rem; overflow-y:auto; }
+		#languageList button{ cursor:pointer; }
+		#languageList button:hover, #languageList button[aria-pressed=true]{ background:#505963; }
+		#languages :focus-visible{ outline:2px solid currentColor; outline-offset:-2px; }
+		#status, #decComments, #notice{ max-width:300px; overflow-wrap:anywhere; }
+		#fileLabel:not(.selected){ white-space:normal; }
+		#chooseFile{ height:auto; min-height:80px; }
+		@media (max-width:320px){
+			body > div{ width:100%; }
+			body > div > *, #advanced input, #advanced textarea{ max-width:94vw; }
 		}
 	</style>
 	<script id="wasm-worker" type="text/plain">
@@ -200,63 +248,103 @@ __WASM_EXEC_JS__
 	</script>
 </head>
 <body>
+	<script type="application/json" id="translations">
+__PICOCRYPT_TRANSLATIONS__
+	</script>
+	<details id="languages">
+		<summary><span data-i18n="language">Language</span> <bdi id="currentLanguage"></bdi></summary>
+		<input id="languageSearch" type="search" dir="auto" autocomplete="off" data-placeholder="search" placeholder="Search languages">
+		<div id="languageList"></div>
+		<p id="noLanguages" hidden data-i18n="empty" role="status">No languages found</p>
+	</details>
 	<input id="fin" type="file" style="display:none;">
 	<div>
-		<button id="chooseFile" type="button"><span id="fileLabel">Click here to select a file.</span></button>
-		<label for="operation" style="width:300px;font-size:14px;">Operation</label>
-		<select id="operation" disabled><option value="encrypt">Encrypt (PCV3)</option><option value="decrypt">Decrypt</option></select>
-		<input type="password" id="password" class="disabled" disabled placeholder="Password" autocomplete="off"><br>
-		<input type="password" id="cpassword" class="disabled" disabled placeholder="Confirm" autocomplete="off"><br>
+		<button id="chooseFile" type="button"><span id="fileLabel" dir="auto">Click here to select a file.</span></button>
+		<label for="operation" style="width:300px;font-size:14px;" data-i18n="operation">Operation</label>
+		<select id="operation" disabled><option value="encrypt" data-i18n="encrypt">Encrypt (PCV3)</option><option value="decrypt" data-i18n="decrypt">Decrypt</option></select>
+		<input type="password" id="password" class="disabled" disabled data-placeholder="password" placeholder="Password" autocomplete="off"><br>
+		<input type="password" id="cpassword" class="disabled" disabled data-placeholder="confirm" placeholder="Confirm" autocomplete="off"><br>
 		<details id="advanced" style="width:300px;margin-bottom:12px;">
-			<summary style="cursor:pointer;font-size:14px;opacity:0.7;">Advanced</summary>
+			<summary style="cursor:pointer;font-size:14px;opacity:0.7;" data-i18n="advanced">Advanced</summary>
 			<div id="encOptions" style="margin-top:8px;">
 				<label style="display:block;font-size:14px;margin-bottom:6px;cursor:pointer;">
-					<input type="checkbox" id="paranoid"> Paranoid mode (slower, stronger)
+					<input type="checkbox" id="paranoid"> <span data-i18n="paranoid">Paranoid mode (slower, stronger)</span>
 				</label>
-				<textarea id="comments" placeholder="Comments (optional)" maxlength="99999"
+				<textarea id="comments" dir="auto" data-placeholder="commentsPlaceholder" placeholder="Comments (optional)" maxlength="99999"
 					style="width:300px;height:54px;box-sizing:border-box;padding:4px 8px;border:none;border-radius:6px;outline:none;background-color:#30343c;color:#f5deb3;font-size:14px;font-family:inherit;resize:vertical;"></textarea>
-				<p style="font-size:11px;opacity:0.5;margin:4px 0 0;">Comments are stored <b>unencrypted</b> in the file.</p>
-				<label for="keyfilesEnc" style="display:block;font-size:14px;margin:8px 0 6px;">Keyfiles (optional, with or without a password)</label>
-				<input type="file" id="keyfilesEnc" multiple style="width:300px;font-size:13px;color:#f5deb3;">
+				<p id="plaintext" data-i18n="plaintext" style="font-size:13px;margin:4px 0 0;">Comments are stored unencrypted in the file.</p>
+				<label for="keyfilesEnc" style="display:block;font-size:14px;margin:8px 0 6px;" data-i18n="keyfilesEnc">Keyfiles (optional, with or without a password)</label>
+				<div class="keyPicker">
+					<input type="file" id="keyfilesEnc" multiple>
+					<span data-i18n="chooseKeyfiles">Choose keyfiles</span>
+					<bdi id="keyfilesEncSelection" aria-live="polite"></bdi>
+				</div>
 				<label style="display:block;font-size:14px;margin:6px 0;cursor:pointer;">
-					<input type="checkbox" id="reedSolomon"> Reed-Solomon (adds error correction, ~6% larger)
+					<input type="checkbox" id="reedSolomon"> <span data-i18n="reedSolomon">Reed-Solomon (adds error correction, ~6% larger)</span>
 				</label>
-				<label style="display:block;margin-top:8px;cursor:pointer;" title="Hides that this file is a Picocrypt volume — it looks like random data. Only use this if you know what it does. The file cannot be auto-detected as encrypted.">
-					<input type="checkbox" id="deniability"> Deniable PCV3 (D1)
+				<label style="display:block;margin-top:8px;cursor:pointer;" data-title="deniableHint">
+					<input type="checkbox" id="deniability"> <span data-i18n="deniable">Deniable PCV3 (D1)</span>
 				</label>
-				<label id="outputNameLabel" hidden style="display:block;font-size:14px;margin-top:8px;">Output filename
-					<input type="text" id="outputName" placeholder="Choose a filename" style="margin-top:4px;">
+				<label id="outputNameLabel" hidden style="display:block;font-size:14px;margin-top:8px;"><span data-i18n="outputName">Output filename</span>
+					<input type="text" id="outputName" dir="auto" data-placeholder="filename" placeholder="Choose a filename" style="margin-top:4px;">
 				</label>
 			</div>
 			<div id="decKeyfiles" style="display:none;margin-top:8px;">
-				<label style="display:block;font-size:14px;margin-bottom:8px;cursor:pointer;"><input type="checkbox" id="pcv3D1"> Deniable PCV3 (D1)</label>
-				<label for="keyfilesDec" style="display:block;font-size:14px;margin-bottom:6px;cursor:pointer;">Keyfiles (if this volume uses them)</label>
-				<input type="file" id="keyfilesDec" multiple style="width:300px;font-size:13px;color:#f5deb3;">
+				<label style="display:block;font-size:14px;margin-bottom:8px;cursor:pointer;"><input type="checkbox" id="pcv3D1"> <span data-i18n="deniable">Deniable PCV3 (D1)</span></label>
+				<label for="keyfilesDec" style="display:block;font-size:14px;margin-bottom:6px;cursor:pointer;" data-i18n="keyfilesDec">Keyfiles (if this volume uses them)</label>
+				<div class="keyPicker">
+					<input type="file" id="keyfilesDec" multiple>
+					<span data-i18n="chooseKeyfiles">Choose keyfiles</span>
+					<bdi id="keyfilesDecSelection" aria-live="polite"></bdi>
+				</div>
 				<label style="display:block;font-size:14px;margin:8px 0 6px;cursor:pointer;">
-					<input type="checkbox" id="forceDecrypt"> Force decrypt (output may be corrupted / untrusted)
+					<input type="checkbox" id="forceDecrypt"> <span data-i18n="force">Force decrypt (output may be corrupted / untrusted)</span>
 				</label>
 			</div>
-			<label id="orderLabel" hidden><input type="checkbox" id="keyfileOrdered"> Use ordered keyfiles</label>
+			<label id="orderLabel" hidden><input type="checkbox" id="keyfileOrdered"> <span data-i18n="ordered">Use ordered keyfiles</span></label>
 			<div id="orderControls" hidden>
-				<label for="keyfileOrder">Keyfile order</label>
+				<label for="keyfileOrder" data-i18n="order">Keyfile order</label>
 				<select id="keyfileOrder" size="4"></select>
-				<button type="button" id="moveKeyUp">Move up</button>
-				<button type="button" id="moveKeyDown">Move down</button>
+				<button type="button" id="moveKeyUp" data-i18n="up">Move up</button>
+				<button type="button" id="moveKeyDown" data-i18n="down">Move down</button>
 			</div>
 		</details>
-		<input type="submit" id="start" class="disabled" disabled value="Start">
-		<p id="status" role="status" aria-live="polite" style="margin:0;font-size:16px;">Loading encryption engine...</p>
+		<input type="submit" id="start" data-value="start" class="disabled" disabled value="Start">
+		<p id="status" data-i18n="loading" role="status" aria-live="polite" style="margin:0;font-size:16px;">Loading encryption engine...</p>
 		<p id="decComments" style="margin:4px 0 0;font-size:13px;opacity:0.7;"></p>
 		<p id="notice">Files are processed in memory. Argon2 alone uses 1 GiB RAM.</p>
 	</div>
-	<p id="footer"><a href="https://github.com/picocrypt-ng/Picocrypt-NG">What is Picocrypt NG?</a> <a href="__PICOCRYPT_RELEASE_URL__">v__PICOCRYPT_VERSION__</a></p>
+	<p id="footer"><a href="https://github.com/picocrypt-ng/Picocrypt-NG" data-i18n="about">What is Picocrypt NG?</a> <a href="__PICOCRYPT_RELEASE_URL__">v__PICOCRYPT_VERSION__</a></p>
 	<script>
 		(() => {
 			"use strict";
 
+			const catalogs = JSON.parse(document.getElementById("translations").textContent);
+			const languages = Object.keys(catalogs);
+			function matchLanguage(tag) {
+				if (languages.includes(tag)) return tag;
+				const base = tag.split("-")[0];
+				if (base === "zh") return /^zh-(Hant|TW|HK|MO)\b/i.test(tag) ? "zh-Hant" : "zh-Hans";
+				if (base === "pt") return /^pt-BR\b/i.test(tag) || tag === "pt" ? "pt-BR" : "pt-PT";
+				return languages.includes(base) ? base : null;
+			}
+			let language = (navigator.languages || [navigator.language]).map(matchLanguage).find(Boolean) || "en";
+			const setDirection = () => {
+				document.documentElement.lang = language;
+				document.documentElement.dir = ["ar", "fa", "he"].includes(language) ? "rtl" : "ltr";
+			};
+			const text = key => catalogs[language][key] || catalogs.en[key] || catalogs.en.unknown;
+			function translatedLabel(key) {
+				const label = document.createElement("span");
+				label.dataset.i18n = key;
+				label.textContent = text(key);
+				return label;
+			}
+
 			if (typeof WebAssembly !== "object" || !WebAssembly.instantiate ||
 				typeof Worker !== "function" || !window.crypto?.getRandomValues) {
-				document.body.textContent = "Unsupported browser!";
+				setDirection();
+				document.body.textContent = text("unsupported");
 				return;
 			}
 
@@ -289,25 +377,9 @@ __WASM_EXEC_JS__
 			const notice = document.getElementById("notice");
 			const forceDecryptInput = document.getElementById("forceDecrypt");
 			const advancedControls = document.querySelectorAll("#advanced input, #advanced textarea");
-			const errors = {
-				1: "Unsupported volume or feature. The desktop app may support it.",
-				2: "Corrupted or incomplete header.",
-				3: "Incorrect password or keyfiles.",
-				4: "Data is modified or corrupted.",
-				5: "Unable to generate random values.",
-				6: "Invalid input.",
-				7: "This volume requires keyfiles. Add them under Advanced and try again.",
-				8: "Incorrect keyfiles for this volume.",
-				9: "Those keyfiles cancel out (duplicate). Use distinct keyfiles.",
-				11: "Deniability requires a non-empty password.",
-				12: "Legacy volume creation is unavailable. New volumes must use PCV3.",
-				13: "Encryption requires a password or at least one keyfile.",
-				14: "Not enough memory, or this file exceeds the browser limit. Use the desktop app.",
-				15: "Ambiguous volume. Use the desktop app to inspect it."
-			};
 			const legacyWarnings = new Map([
-				["LEGACY_V1_UNAUTHENTICATED_HEADER", "Legacy v1 does not authenticate the header or comment."],
-				["LEGACY_V2_PASSWORD_ONLY_AUTHENTICATION", "Legacy v2 header authentication uses only the password, even when keyfiles are required."]
+				["LEGACY_V1_UNAUTHENTICATED_HEADER", "legacyV1"],
+				["LEGACY_V2_PASSWORD_ONLY_AUTHENTICATION", "legacyV2"]
 			]);
 			let worker = null, workerURL = null;
 			let bridgeCapabilities = {};
@@ -315,7 +387,8 @@ __WASM_EXEC_JS__
 			let readyMessagePending = false;
 
 			function status(message, failed = false) {
-				statusText.textContent = message;
+				statusText.dataset.i18n = message;
+				statusText.textContent = text(message);
 				statusText.style.color = failed ? "#db2828" : "#f5deb3";
 			}
 
@@ -330,6 +403,9 @@ __WASM_EXEC_JS__
 
 			function updateControls() {
 				const isDecrypt = operationInput.value === "decrypt";
+				fileLabel.classList.toggle("selected", !!selectedFile);
+				fileLabel.textContent = selectedFile ? selectedFile.name : text("choose");
+				document.getElementById("plaintext").hidden = deniabilityInput.checked;
 				fileInput.disabled = fileBox.disabled = busy;
 				operationInput.disabled = busy || !selectedFile;
 				passwordInput.disabled = busy || !selectedFile;
@@ -337,6 +413,12 @@ __WASM_EXEC_JS__
 				confirmInput.hidden = isDecrypt;
 				for (const input of advancedControls) input.disabled = busy;
 				const keys = (isDecrypt ? keyfilesDecInput : keyfilesEncInput).files;
+				for (const input of [keyfilesEncInput, keyfilesDecInput]) {
+					const files = input.files;
+					const selection = document.getElementById(input.id + "Selection");
+					const summary = files.length === 1 ? files[0].name : files.length ? "(" + files.length + ")" : "";
+					if (selection.textContent !== summary) selection.textContent = summary;
+				}
 				const maxKeyfiles = bridgeCapabilities.maxKeyfiles;
 				orderLabel.hidden = !selectedFile || !pcv3Ready || !Number.isSafeInteger(maxKeyfiles) || !keys.length || keys.length > maxKeyfiles;
 				orderedInput.disabled = busy || orderLabel.hidden;
@@ -360,9 +442,10 @@ __WASM_EXEC_JS__
 				confirmInput.classList.toggle("disabled", confirmInput.disabled);
 				let limit = bridgeCapabilities.maxPlaintextBytes;
 				if (isDecrypt) limit = pcv3D1Input.checked ? bridgeCapabilities.maxPCV3VolumeBytes : null;
-				notice.textContent = "Files are processed in memory. Argon2 alone uses 1 GiB RAM.";
+				notice.textContent = text("memory");
 				if (Number.isSafeInteger(limit) && limit > 0) {
-					notice.textContent += " PCV3 " + (isDecrypt ? "volume" : "input") + " limit: " + (limit / (1024 * 1024)).toLocaleString(undefined, { maximumFractionDigits: 1 }) + " MiB.";
+					const size = (limit / (1024 * 1024)).toLocaleString(language, { maximumFractionDigits: 1 });
+					notice.textContent += " " + text(isDecrypt ? "volumeLimit" : "inputLimit").replace("{size}", size);
 				}
 			}
 
@@ -385,7 +468,7 @@ __WASM_EXEC_JS__
 				busy = false;
 				activeOperation = null;
 				clearCredentials();
-				status("Unable to load the encryption engine. Reload the page to try again.", true);
+				status("loadError", true);
 				updateControls();
 			}
 
@@ -402,7 +485,7 @@ __WASM_EXEC_JS__
 							wasmReady = true;
 							pcv3Ready = event.data.pcv3 === true;
 							bridgeCapabilities = event.data.capabilities;
-							if (readyMessagePending) status(pcv3Ready ? "Ready." : "Ready for legacy decryption. PCV3 creation is unavailable in this engine.");
+							if (readyMessagePending) status(pcv3Ready ? "ready" : "readyLegacy");
 							readyMessagePending = false;
 							updateControls();
 						} else if (event.data.type === "result") {
@@ -422,11 +505,11 @@ __WASM_EXEC_JS__
 				stopWorker();
 				try {
 					if (message.error) {
-						status(message.error === "read" ? "Could not read the selected file or keyfile. Select it again and retry." : "The encryption engine failed. Try again.", true);
+						status(message.error === "read" ? "readError" : "engineError", true);
 					} else if (!result || (result.code !== 0 && result.code !== 10)) {
-						status(errors[result?.code] || "Unknown error.", true);
+						status("error" + result?.code, true);
 					} else if (!(result.data instanceof Uint8Array)) {
-						status("The encryption engine returned invalid output.", true);
+						status("invalidOutput", true);
 					} else {
 						const blob = new Blob([result.data]);
 						const downloadURL = URL.createObjectURL(blob);
@@ -442,29 +525,29 @@ __WASM_EXEC_JS__
 							setTimeout(() => URL.revokeObjectURL(downloadURL), 1000);
 						}
 						if (operation.isDecrypt) {
+							decComments.replaceChildren();
 							const warning = legacyWarnings.get(result.securityWarning);
-							let comment = "";
+							if (warning) decComments.append(translatedLabel(warning));
 							if (typeof result.comments === "string" && result.comments) {
-								let label = "Comments";
-								if (result.commentAuthenticity !== undefined) {
-									label = result.commentAuthenticity === "authenticated" ? "Authenticated comment" : "Unverified comment";
-								}
-								comment = label + ": " + result.comments;
+								const label = result.commentAuthenticity === undefined ? "comments"
+									: result.commentAuthenticity === "authenticated" ? "authenticated" : "unverified";
+								if (warning) decComments.append(" ");
+								const content = document.createElement("bdi");
+								content.textContent = result.comments;
+								decComments.append(translatedLabel(label), ": ", content);
 							}
-							decComments.textContent = [warning, comment].filter(Boolean).join(" ");
 						}
 						selectedFile = null;
-						fileLabel.textContent = "Click here to select a file.";
 						commentsInput.value = "";
 						paranoidInput.checked = reedSolomonInput.checked = deniabilityInput.checked = forceDecryptInput.checked = false;
 						pcv3D1Input.checked = false;
 						outputNameInput.value = "";
-						status(result.code === 10 ? "Decrypted, but NOT verified — output may be corrupted."
-							: result.recovered === true ? "Download started. Recovery was needed; keep the original encrypted file."
-							: "Download started.", result.code === 10);
+						status(result.code === 10 ? "forced"
+							: result.recovered === true ? "recovered"
+							: "downloaded", result.code === 10);
 					}
 				} catch {
-					status("Could not start the download. Select the file and try again.", true);
+					status("downloadError", true);
 				} finally {
 					if (result?.data instanceof Uint8Array) result.data.fill(0);
 					clearCredentials();
@@ -476,6 +559,74 @@ __WASM_EXEC_JS__
 				}
 			}
 
+			const picker = document.getElementById("languages");
+			const search = document.getElementById("languageSearch");
+			const list = document.getElementById("languageList");
+			const normalize = value => value.toLowerCase().replace(/_/g, "-").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+			const languageNames = code => typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames([code], { type: "language" }) : null;
+			const englishNames = languageNames("en");
+			function filterLanguages() {
+				const query = normalize(search.value.trim());
+				let count = 0;
+				for (const button of list.children) {
+					button.hidden = !button.dataset.search.includes(query);
+					if (!button.hidden) count++;
+				}
+				document.getElementById("noLanguages").hidden = count !== 0;
+			}
+			function applyLanguage() {
+				setDirection();
+				const names = languageNames(language);
+				for (const button of list.children) {
+					const tag = button.lang;
+					button.setAttribute("aria-pressed", String(tag === language));
+					button.dataset.search = normalize([tag, button.textContent, names?.of(tag), englishNames?.of(tag)].join(" "));
+				}
+				document.getElementById("currentLanguage").textContent = catalogs[language].name;
+				for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = text(el.dataset.i18n);
+				for (const el of document.querySelectorAll("[data-placeholder]")) {
+					el.placeholder = text(el.dataset.placeholder);
+					el.setAttribute("aria-label", el.placeholder);
+				}
+				for (const el of document.querySelectorAll("[data-title]")) el.title = text(el.dataset.title);
+				for (const el of document.querySelectorAll("[data-value]")) el.value = text(el.dataset.value);
+				updateControls();
+			}
+			for (const code of languages) {
+				const button = document.createElement("button");
+				button.type = "button";
+				button.lang = code;
+				button.dir = "auto";
+				button.textContent = catalogs[code].name;
+				button.onclick = () => {
+					language = code;
+					picker.open = false;
+					applyLanguage();
+					picker.querySelector("summary").focus();
+				};
+				list.append(button);
+			}
+			picker.ontoggle = () => {
+				if (picker.open) {
+					search.focus();
+				} else {
+					search.value = "";
+					filterLanguages();
+					list.scrollTop = 0;
+				}
+			};
+			search.oninput = filterLanguages;
+			picker.onkeydown = event => {
+				if (event.key === "Escape") {
+					picker.open = false;
+					picker.querySelector("summary").focus();
+				} else if (event.key === "Enter" && event.target === search) {
+					event.preventDefault();
+					const exact = Array.from(list.children).find(button => normalize(button.lang) === normalize(search.value.trim()));
+					(exact || list.querySelector("button:not([hidden])"))?.click();
+				}
+			};
+
 			fileBox.onclick = () => fileInput.click();
 			fileInput.onchange = () => {
 				if (busy || fileInput.files.length === 0) return;
@@ -485,15 +636,13 @@ __WASM_EXEC_JS__
 				if (selectedFile.size > 1024 * 1024 * 1024) {
 					selectedFile = null;
 					fileInput.value = "";
-					fileLabel.textContent = "Click here to select a file.";
-					status("Select a file of at most 1 GiB.", true);
+					status("fileLimit", true);
 				} else {
-					fileLabel.textContent = selectedFile.name;
 					operationInput.value = selectedFile.name.endsWith(".pcv") ? "decrypt" : "encrypt";
 					pcv3D1Input.checked = forceDecryptInput.checked = false;
 					outputNameInput.value = "";
 					decComments.textContent = "";
-					status(wasmReady ? "Ready." : "Loading encryption engine...");
+					status(wasmReady ? "ready" : "loading");
 					readyMessagePending = !wasmReady;
 				}
 				updateControls();
@@ -536,7 +685,7 @@ __WASM_EXEC_JS__
 				if (Number.isSafeInteger(bridgeCapabilities.maxKeyfiles) && selectedKeyfiles.length > bridgeCapabilities.maxKeyfiles) {
 					clearCredentials();
 					fileInput.value = "";
-					status(errors[14], true);
+					status("error14", true);
 					updateControls();
 					return;
 				}
@@ -557,7 +706,7 @@ __WASM_EXEC_JS__
 				busy = true;
 				clearCredentials();
 				decComments.textContent = "";
-				status("Working... (Argon2 may take a while)");
+				status("working");
 				updateControls();
 				try { worker.postMessage(request); }
 				catch { finishOperation({ error: "engine" }); }
@@ -570,7 +719,7 @@ __WASM_EXEC_JS__
 				updateControls();
 			});
 			window.addEventListener("pageshow", event => { if (event.persisted) loadWorker(true); });
-			updateControls();
+			applyLanguage();
 			loadWorker(true);
 		})();
 	</script>
